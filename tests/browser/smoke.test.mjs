@@ -143,13 +143,19 @@ test(`${browserName} extension converts local fixtures through real browser APIs
       await options.locator('#settings-fields').waitFor({ state: 'visible' });
       await options.waitForFunction(() => !document.getElementById('settings-fields').disabled);
       await options.locator('#jpeg-quality').fill('0.55');
-      await options.locator('button[type=submit]').click();
+      const saveButton = options.getByRole('button', { name: 'Save settings' });
+      await saveButton.focus();
+      await options.keyboard.press('Enter');
       await options.getByText('Settings saved.', { exact: true }).waitFor();
+      assert.equal(await saveButton.evaluate((button) => button === document.activeElement), true, 'Keyboard save returns focus to Save settings');
       await options.reload();
       await options.waitForFunction(() => !document.getElementById('settings-fields').disabled);
       assert.equal(await options.locator('#jpeg-quality').inputValue(), '0.55');
-      await options.locator('#reset-button').click();
+      const resetButton = options.getByRole('button', { name: 'Reset defaults' });
+      await resetButton.focus();
+      await options.keyboard.press('Enter');
       await options.getByText('Settings reset to defaults.', { exact: true }).waitFor();
+      assert.equal(await resetButton.evaluate((button) => button === document.activeElement), true, 'Keyboard reset returns focus to Reset defaults');
       assert.equal(await options.locator('#jpeg-quality').inputValue(), '0.92');
       if (process.env.CAPTURE_SCREENSHOT === '1') {
         await mkdir(resolve(root, 'docs'), { recursive: true });
