@@ -8,11 +8,11 @@ Save Image As
 
 ## Short Description
 
-Right-click images to convert and save them as PNG, JPG, or WebP—locally, privately, and open source.
+Right-click an image, open the Save image as submenu, and choose PNG, JPG, or WebP.
 
 ## Detailed Description
 
-Convert and download web images in the format you actually need. Save Image As adds a simple right-click menu that lets you export an image as PNG, JPG, or WebP without opening a separate editor or uploading the image to an online converter.
+Right-click an image, open the **Save image as** submenu, and choose **PNG**, **JPG**, or **WebP**. The browser’s built-in Save Image As command does not offer these format choices.
 
 Choose PNG for lossless quality and transparency, JPG for broadly compatible photo files, or WebP for efficient modern compression. Adjustable JPG and WebP quality controls let you balance image quality and file size, and an optional Save As dialog gives you control over the destination and filename.
 
@@ -57,5 +57,5 @@ Use these seven search terms:
 
 ## Screenshot Captions
 
-1. **Convert images from the right-click menu** — Save any web image as PNG, JPG, or WebP in a couple of clicks.
+1. **Choose a format in the right-click menu** — Open the Save image as submenu and choose PNG, JPG, or WebP.
 2. **Control quality and download behavior** — Adjust JPG and WebP quality and choose whether to show the Save As dialog.

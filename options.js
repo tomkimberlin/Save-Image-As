@@ -97,6 +97,7 @@ async function resetSettings() {
 }
 
 async function persistSettings(settings, reset) {
+  const focusedControl = document.activeElement;
   setBusy(true);
   try {
     await extensionApi.storage.sync.set(settings);
@@ -104,6 +105,12 @@ async function persistSettings(settings, reset) {
     setStatus(reset ? 'Settings reset to defaults.' : 'Settings saved.');
   } finally {
     setBusy(false);
+    // Disabling the fieldset can move focus to the page. Restore it unless the
+    // user has already focused another control.
+    if (focusedControl && document.activeElement === document.body &&
+        elements.fields.contains(focusedControl)) {
+      focusedControl.focus({ preventScroll: true });
+    }
   }
 }
 
