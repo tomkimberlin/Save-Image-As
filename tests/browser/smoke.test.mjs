@@ -195,9 +195,15 @@ test(`${browserName} extension converts local fixtures through real browser APIs
       const extensionId = new URL(worker.url()).host;
       const popup = await context.newPage();
       await popup.goto(`chrome-extension://${extensionId}/popup.html`);
-      const optionsOpened = context.waitForEvent('page', { timeout: 5000 });
-      await popup.getByRole('button', { name: 'Open settings' }).press('Enter');
-      const options = await optionsOpened;
+      // Opening settings closes the popup, sometimes before Playwright can
+      // finish dispatching keyup. Require both events and the exact URL.
+      const [options] = await Promise.all([
+        context.waitForEvent('page', { timeout: 5000 }),
+        popup.waitForEvent('close', { timeout: 5000 }),
+        popup.getByRole('button', { name: 'Open settings' }).press('Enter').catch((error) => {
+          if (!error.message.includes('Target page, context or browser has been closed')) throw error;
+        })
+      ]);
       await options.waitForURL(`chrome-extension://${extensionId}/options.html`);
       await options.locator('#settings-fields').waitFor({ state: 'visible' });
       await options.waitForFunction(() => !document.getElementById('settings-fields').disabled);
