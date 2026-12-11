@@ -96,7 +96,7 @@ npm run test:browser
 
 These tests load the real extension packages into disposable Chromium and Firefox profiles, serve synthetic images from localhost, and inspect downloaded file signatures, dimensions, transparency, JPEG white backgrounds, quality settings, SVG/data/blob sources, iframe/shadow-root fallback, animation snapshots, and failed or stalled sources. Firefox uses its localhost DevTools protocol to install a temporary add-on and exercise the background page. The runtime extension remains dependency-free; test tools and fixtures do not ship in either browser package.
 
-The suite calls the real conversion/download APIs directly. Native checks on macOS with Chromium 156 also verified selecting PNG through the context menu and canceling Save As without another dialog or error badge, plus saving JPG with a valid JPEG file signature. Native UI checks remain manual regression checks for other browsers and platforms. The suite does not test personal browsing data, every website, minimum browser versions, or every operating system. To regenerate the settings screenshot from the real Chromium options page, run `CAPTURE_SCREENSHOT=1 npm run test:browser`.
+The suite right-clicks a local SVG sprite, passes the selected URL and each format ID to the registered menu listener, and checks the downloaded pixels. It also opens settings with the keyboard through the Chromium popup. The headless tests supply the native menu item ID and call conversion APIs directly for other fixtures. Native checks on macOS with Chromium 156 also verified selecting PNG through the context menu and canceling Save As without another dialog or error badge, plus saving JPG with a valid JPEG file signature. Native UI checks remain manual regression checks for other browsers and platforms. The suite does not test personal browsing data, every website, minimum browser versions, or every operating system. To regenerate the settings screenshot from the real Chromium options page, run `CAPTURE_SCREENSHOT=1 npm run test:browser`.
 
 ## Local Install
 
@@ -140,6 +140,12 @@ Recommended manual checks:
 - Try an SVG hosted on another domain in Chrome and Firefox and confirm each output format is written to disk
 - Cancel the Save As dialog and confirm it stays closed without an error badge
 - Try embedded data images, images inside iframes, and long Unicode filenames
+
+## Changes in 1.1.5
+
+- Exporting an SVG sprite preserves the selected view, such as `icons.svg#blue`, in PNG, JPG and WebP.
+- A broken or loading copy of the same image no longer hides a drawable copy during page conversion.
+- Keyboard focus is easier to see in settings. Quality sliders announce percentages, and a failed load clears the busy state while keeping unsaved settings protected.
 
 ## Changes in 1.1.3
 

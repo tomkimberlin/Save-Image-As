@@ -124,7 +124,7 @@ button:disabled {
 
 button:focus-visible,
 input:focus-visible {
-  outline: 3px solid rgba(11, 110, 79, 0.35);
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 

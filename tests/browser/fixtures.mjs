@@ -44,6 +44,13 @@ export async function startFixtures() {
     if (path === '/corrupt') { response.writeHead(200, { 'content-type': 'image/png' }); response.end('not an image'); return; }
     if (path === '/transparent.png') { response.writeHead(200, { 'content-type': 'image/png' }); response.end(png); return; }
     if (path === '/animation.gif') { response.writeHead(200, { 'content-type': 'image/gif' }); response.end(animation); return; }
+    if (path === '/sprite.svg') {
+      response.writeHead(200, { 'content-type': 'image/svg+xml' });
+      response.end('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="24">' +
+        '<view id="blue" viewBox="32 0 32 24"/><rect width="32" height="24" fill="red"/>' +
+        '<rect x="32" width="32" height="24" fill="blue"/></svg>');
+      return;
+    }
     if (path === '/landscape.svg') { response.writeHead(200, { 'content-type': 'image/svg+xml' }); response.end(imageSvg); return; }
     if (path === '/frame') {
       response.writeHead(200, { 'content-type': 'text/html' });

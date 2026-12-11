@@ -66,9 +66,19 @@ test(`${browserName} extension converts local fixtures through real browser APIs
     async function save(srcUrl, formatId, extra = {}) {
       sequence++;
       const before = await worker.evaluate(async () => (await testExtensionApi.downloads.search({})).map((item) => item.id));
-      await worker.evaluate((request) => handleImageSave(request), {
-        srcUrl, formatId, tab: { id: tabId }, pageUrl: `${fixtures.origin}/gallery`, frameId: 0, ...extra
-      });
+      const request = { srcUrl, formatId, tab: { id: tabId }, pageUrl: `${fixtures.origin}/gallery`, frameId: 0, ...extra };
+      if (request.menuItemId) {
+        // Headless automation can right-click the image but cannot pick a
+        // native menu item. Dispatch its ID through the registered listener.
+        await worker.evaluate(({ tab, ...info }) => {
+          if (!testExtensionApi.contextMenus.onClicked.hasListener(onImageMenuClick)) {
+            throw new Error('Image menu listener was not registered');
+          }
+          onImageMenuClick(info, tab);
+        }, request);
+      } else {
+        await worker.evaluate((request) => handleImageSave(request), request);
+      }
       const download = await worker.evaluate(async (before) => {
         for (let attempt = 0; attempt < 100; attempt++) {
           const item = (await testExtensionApi.downloads.search({})).find((item) => !before.includes(item.id));
@@ -104,6 +114,51 @@ test(`${browserName} extension converts local fixtures through real browser APIs
         assert.equal(image.width, 640); assert.equal(image.height, 400);
       });
     }
+    await t.test('an SVG sprite exports the selected view, including its fragment', async () => {
+      const sprite = await page.evaluate(async () => {
+        const image = new Image();
+        image.id = 'sprite';
+        image.src = '/sprite.svg#blue';
+        document.body.append(image);
+        await image.decode();
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.drawImage(image, 0, 0);
+        image.addEventListener('contextmenu', (event) => {
+          event.preventDefault();
+          window.selectedImage = { srcUrl: event.target.currentSrc, pageUrl: location.href };
+        });
+        return [...ctx.getImageData(0, 0, 1, 1).data];
+      });
+      assert.deepEqual(sprite, [0, 0, 255, 255], 'Fixture must show the blue sprite');
+      await page.locator('#sprite').click({ button: 'right' });
+      const selection = await page.evaluate(() => window.selectedImage);
+      assert.equal(selection.srcUrl, `${fixtures.origin}/sprite.svg#blue`);
+      for (const format of ['png', 'jpg', 'webp']) {
+        const output = await save(selection.srcUrl, format, {
+          pageUrl: selection.pageUrl, menuItemId: `save-image-as:${format}`
+        });
+        assert.equal(output.width, 32);
+        assert.equal(output.height, 24);
+        const [red, green, blue, alpha] = output.corner;
+        assert.ok(red < 10 && green < 10 && blue > 245 && alpha === 255,
+          `${format} should preserve the blue view, got ${output.corner}`);
+      }
+    });
+    await t.test('a broken duplicate cannot hide a drawable revoked blob', async () => {
+      const url = await page.evaluate(async () => {
+        const selected = new Image();
+        selected.src = URL.createObjectURL(await (await fetch('/transparent.png')).blob());
+        document.body.append(selected);
+        await selected.decode();
+        URL.revokeObjectURL(selected.src);
+        const broken = new Image();
+        broken.src = selected.src;
+        selected.before(broken);
+        await broken.decode().catch(() => {});
+        return selected.currentSrc;
+      });
+      assert.equal((await save(url, 'png')).width, 32);
+    });
     await t.test('embedded data and page-owned blob images', async () => {
       assert.equal((await save(source.data, 'png')).width, 32);
       assert.equal((await save(source.blob, 'webp')).width, 32);
@@ -138,11 +193,18 @@ test(`${browserName} extension converts local fixtures through real browser APIs
         return;
       }
       const extensionId = new URL(worker.url()).host;
-      const options = await context.newPage();
-      await options.goto(`chrome-extension://${extensionId}/options.html`);
+      const popup = await context.newPage();
+      await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+      const optionsOpened = context.waitForEvent('page', { timeout: 5000 });
+      await popup.getByRole('button', { name: 'Open settings' }).press('Enter');
+      const options = await optionsOpened;
+      await options.waitForURL(`chrome-extension://${extensionId}/options.html`);
       await options.locator('#settings-fields').waitFor({ state: 'visible' });
       await options.waitForFunction(() => !document.getElementById('settings-fields').disabled);
-      await options.locator('#jpeg-quality').fill('0.55');
+      const jpeg = options.getByRole('slider', { name: 'JPG quality' });
+      await jpeg.fill('0.54');
+      await jpeg.press('ArrowRight');
+      assert.equal(await jpeg.getAttribute('aria-valuetext'), '55%');
       const saveButton = options.getByRole('button', { name: 'Save settings' });
       await saveButton.focus();
       await options.keyboard.press('Enter');
@@ -156,7 +218,9 @@ test(`${browserName} extension converts local fixtures through real browser APIs
       await options.keyboard.press('Enter');
       await options.getByText('Settings reset to defaults.', { exact: true }).waitFor();
       assert.equal(await resetButton.evaluate((button) => button === document.activeElement), true, 'Keyboard reset returns focus to Reset defaults');
-      assert.equal(await options.locator('#jpeg-quality').inputValue(), '0.92');
+      assert.equal(await jpeg.inputValue(), '0.92');
+      assert.equal(await jpeg.getAttribute('aria-valuetext'), '92%');
+      assert.equal(await options.getByRole('slider', { name: 'WebP quality' }).getAttribute('aria-valuetext'), '90%');
       if (process.env.CAPTURE_SCREENSHOT === '1') {
         await mkdir(resolve(root, 'docs'), { recursive: true });
         await options.setViewportSize({ width: 1100, height: 760 });

@@ -10,7 +10,14 @@ test('browser packages contain matching versions, supported backgrounds and only
   const firefox = JSON.parse(await readFile(new URL('dist/firefox/manifest.json', root)));
   assert.equal(chromium.version, firefox.version);
   assert.deepEqual(chromium.permissions, ['contextMenus', 'downloads', 'storage', 'scripting']);
+  assert.deepEqual(chromium.host_permissions, ['<all_urls>']);
   assert.deepEqual(chromium.host_permissions, firefox.host_permissions);
+  assert.deepEqual(firefox.browser_specific_settings.gecko.data_collection_permissions, { required: ['none'] });
+  for (const manifest of [chromium, firefox]) {
+    assert.equal(manifest.optional_permissions, undefined);
+    assert.equal(manifest.optional_host_permissions, undefined);
+    assert.equal(manifest.content_scripts, undefined);
+  }
   assert.deepEqual(chromium.permissions, firefox.permissions);
   assert.equal(chromium.background.service_worker, 'service-worker.js');
   assert.deepEqual(firefox.background.scripts, ['service-worker.js']);
