@@ -202,9 +202,18 @@ test(`${browserName} extension converts local fixtures through real browser APIs
       await options.locator('#settings-fields').waitFor({ state: 'visible' });
       await options.waitForFunction(() => !document.getElementById('settings-fields').disabled);
       const jpeg = options.getByRole('slider', { name: 'JPG quality' });
+      await options.getByRole('slider', { name: 'WebP quality' }).fill('0.81');
       await jpeg.fill('0.54');
       await jpeg.press('ArrowRight');
       assert.equal(await jpeg.getAttribute('aria-valuetext'), '55%');
+      // Chromium can expose only the native fraction as the range value.
+      // Ensure the current percentage is present in its accessibility tree.
+      const accessibility = await context.newCDPSession(options);
+      const { nodes } = await accessibility.send('Accessibility.getFullAXTree');
+      const sliders = nodes.filter((node) => node.role.value === 'slider');
+      assert.deepEqual(sliders.map((node) => [node.name.value, node.description?.value]),
+        [['JPG quality', '55%'], ['WebP quality', '81%']]);
+      await accessibility.detach();
       const saveButton = options.getByRole('button', { name: 'Save settings' });
       await saveButton.focus();
       await options.keyboard.press('Enter');

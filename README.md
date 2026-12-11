@@ -141,11 +141,15 @@ Recommended manual checks:
 - Cancel the Save As dialog and confirm it stays closed without an error badge
 - Try embedded data images, images inside iframes, and long Unicode filenames
 
+## Changes in 1.1.6
+
+- The sliders retain a percentage description for browsers that expose only a fractional value to assistive technology.
+
 ## Changes in 1.1.5
 
 - Exporting an SVG sprite preserves the selected view, such as `icons.svg#blue`, in PNG, JPG and WebP.
 - A broken or loading copy of the same image no longer hides a drawable copy during page conversion.
-- Keyboard focus is easier to see in settings. Quality sliders announce percentages, and a failed load clears the busy state while keeping unsaved settings protected.
+- Keyboard focus is easier to see in settings. Quality sliders provide percentage value text, and a failed load clears the busy state while keeping unsaved settings protected.
 
 ## Changes in 1.1.3
 
