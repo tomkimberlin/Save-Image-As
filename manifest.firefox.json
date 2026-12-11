@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Save Image As",
   "description": "Right-click an image, open the Save image as submenu, and choose PNG, JPG, or WebP.",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "homepage_url": "https://github.com/tomkimberlin/Save-Image-As",
   "permissions": [
     "contextMenus",
