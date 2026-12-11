@@ -165,6 +165,32 @@ test(`${browserName} extension converts local fixtures through real browser APIs
       await page.evaluate((url) => URL.revokeObjectURL(url), source.blob);
       assert.equal((await save(source.blob, 'png')).width, 32, 'An already-visible revoked blob remains drawable');
     });
+    await t.test('responsive page images export their pixels even after the blob is revoked', async () => {
+      for (const picture of [false, true]) {
+        const srcUrl = await page.evaluate(async (picture) => {
+          const response = await fetch(picture ? '/sprite.svg' : '/transparent.png');
+          const url = URL.createObjectURL(await response.blob());
+          const image = new Image();
+          if (picture) {
+            const container = document.createElement('picture');
+            const source = document.createElement('source');
+            source.srcset = `${url}#blue 2x`;
+            container.append(source, image);
+            document.body.append(container);
+          } else {
+            image.srcset = `${url} 2x`;
+            document.body.append(image);
+          }
+          await image.decode();
+          URL.revokeObjectURL(url);
+          if (image.naturalWidth !== 16) throw new Error('Expected a density-corrected fixture');
+          return image.currentSrc;
+        }, picture);
+        const output = await save(srcUrl, 'png', { menuItemId: 'save-image-as:png' });
+        assert.deepEqual([output.width, output.height], [32, 24]);
+        assert.deepEqual(output.corner, picture ? [0, 0, 255, 255] : [0, 0, 0, 0]);
+      }
+    });
     await t.test('quality preferences affect actual JPG and WebP output sizes', async () => {
       for (const format of ['jpg', 'webp']) {
         await worker.evaluate(() => testExtensionApi.storage.sync.set({ jpegQuality: 0.1, webpQuality: 0.1 }));
