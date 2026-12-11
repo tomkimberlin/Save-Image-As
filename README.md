@@ -141,6 +141,11 @@ Recommended manual checks:
 - Cancel the Save As dialog and confirm it stays closed without an error badge
 - Try embedded data images, images inside iframes, and long Unicode filenames
 
+## Changes in 1.1.7
+
+- Responsive images converted from the page keep their original pixel dimensions in PNG, JPG and WebP, even after the page revokes a blob URL. The size limit uses the decoded dimensions.
+- If the page swaps in another image while the extension measures the selected one, the extension asks you to try again.
+
 ## Changes in 1.1.6
 
 - The sliders retain a percentage description for browsers that expose only a fractional value to assistive technology.

@@ -483,8 +483,26 @@ async function convertFromPageContext({ format, frameId, quality, srcUrl, source
           }
         }
 
-        const width = match.naturalWidth;
-        const height = match.naturalHeight;
+        let width = match.naturalWidth;
+        let height = match.naturalHeight;
+        // Responsive images report density-adjusted dimensions. Read the
+        // decoded size without refetching a potentially revoked URL. Draw the
+        // element itself because Chromium's bitmap can omit an SVG view.
+        if (match.srcset || match.parentElement?.localName === 'picture') {
+          try {
+            const bitmap = await createImageBitmap(match);
+            width = bitmap.width;
+            height = bitmap.height;
+            bitmap.close();
+          } catch (error) {
+            // Some drawable SVGs have no intrinsic size for createImageBitmap.
+            if (error.name !== 'InvalidStateError') throw error;
+          }
+        }
+        // A page can switch the candidate while decode or measurement awaits.
+        if (!ownedImages.includes(match) && (match.currentSrc || match.src) !== fallbackSrcUrl) {
+          throw new Error('The selected image changed. Try saving it again.');
+        }
         if (!width || !height) {
           return {
             ok: false,

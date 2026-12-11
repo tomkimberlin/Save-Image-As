@@ -459,6 +459,21 @@ test('a complete visible image is drawn without awaiting decode or changing its 
   assert.equal(visible.src, pageRequest.srcUrl);
 });
 
+test('page fallback releases the measured bitmap and rejects a changed responsive selection', async () => {
+  const worker = loadWorker();
+  const image = { currentSrc: pageRequest.srcUrl, srcset: `${pageRequest.srcUrl} 2x`,
+    complete: true, naturalWidth: 32, naturalHeight: 24 };
+  const drawn = mockPage(worker, [image]);
+  let closed = false;
+  worker.context.createImageBitmap = async () => {
+    image.currentSrc = 'blob:https://example.com/replacement';
+    return { width: 64, height: 48, close() { closed = true; } };
+  };
+  await assert.rejects(worker.context.convertFromPageContext(pageRequest), /selected image changed/);
+  assert.equal(closed, true);
+  assert.equal(drawn.length, 0);
+});
+
 test('page fallback rejects oversized images before allocating a canvas', async () => {
   const worker = loadWorker();
   mockPage(worker, [{ src: pageRequest.srcUrl, complete: true, naturalWidth: 9000, naturalHeight: 9000 }]);
