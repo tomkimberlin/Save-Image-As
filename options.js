@@ -23,6 +23,7 @@ let busy = true;
 
 init().catch((error) => {
   console.error('Unable to initialize settings page.', error);
+  elements.form.setAttribute('aria-busy', 'false');
   setStatus('Unable to load settings. Reload this page to try again.', true);
 });
 
@@ -78,6 +79,7 @@ function hydrateForm(settings) {
 
 function updateQualityOutput(input, output) {
   output.value = `${Math.round(Number(input.value) * 100)}%`;
+  input.setAttribute('aria-valuetext', output.value);
 }
 
 async function saveSettings() {

@@ -46,7 +46,9 @@ extensionApi.runtime.onStartup.addListener(() => {
   rebuildContextMenus();
 });
 
-extensionApi.contextMenus.onClicked.addListener((info, tab) => {
+extensionApi.contextMenus.onClicked.addListener(onImageMenuClick);
+
+function onImageMenuClick(info, tab) {
   const formatId = getFormatIdFromMenu(info.menuItemId);
   if (!formatId || !info.srcUrl || !isSupportedPageUrl(info.pageUrl)) {
     return;
@@ -67,7 +69,7 @@ extensionApi.contextMenus.onClicked.addListener((info, tab) => {
       console.warn('Unable to show the Save Image As failure badge.', badgeError);
     }
   });
-});
+}
 
 extensionApi.downloads.onChanged.addListener((delta) => {
   if (!delta || typeof delta.id !== 'number') {
@@ -138,22 +140,33 @@ async function handleImageSave({ formatId, frameId, pageUrl, srcUrl, tab }) {
     downloadUrl = await convertFromPageContext(pageConversion);
   } else {
     let sourceBlob;
+    let convertedBlob;
+    let fragment = '';
     try {
-      // Data URLs are self-contained and can be decoded without accessing the page.
       sourceBlob = await fetchImageBlob(srcUrl);
-      const convertedBlob = await convertBlob(sourceBlob, format, quality);
-      downloadUrl = await createDownloadUrl(convertedBlob);
+      // The response body does not include the URL fragment selecting an SVG
+      // sprite view. Restore it on the temporary image URL used for decoding.
+      if (sourceBlob.type.split(';', 1)[0].trim() === 'image/svg+xml') {
+        const hash = srcUrl.indexOf('#');
+        if (hash >= 0) fragment = srcUrl.slice(hash);
+      }
+      // createImageBitmap takes bytes only, so it cannot select a sprite view.
+      if (!fragment || typeof document !== 'undefined') {
+        convertedBlob = await convertBlob(sourceBlob, format, quality, fragment);
+      }
     } catch (error) {
       // Retrying oversized images in the page would repeat the same allocation.
-      if (error.name === 'ImageLimitError') {
-        throw error;
-      }
+      if (error.name === 'ImageLimitError') throw error;
       console.warn('Background conversion failed, attempting page fallback.', error);
+    }
+
+    if (convertedBlob) {
+      downloadUrl = await createDownloadUrl(convertedBlob);
+    } else {
       downloadUrl = await convertFromPageContext({
         ...pageConversion,
-        // Chromium cannot decode SVG blobs with createImageBitmap. Reuse the
-        // fetched bytes so the page canvas can draw cross-origin SVGs safely.
-        sourceDataUrl: sourceBlob ? await blobToDataUrl(sourceBlob) : undefined
+        // Reuse fetched bytes to avoid a second request for cross-origin SVGs.
+        sourceDataUrl: sourceBlob ? (await blobToDataUrl(sourceBlob)) + fragment : undefined
       });
     }
   }
@@ -263,9 +276,9 @@ function validateImageSize(width, height) {
   }
 }
 
-async function convertBlob(sourceBlob, format, quality) {
+async function convertBlob(sourceBlob, format, quality, fragment = '') {
   if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
-    return await convertBlobWithDocumentCanvas(sourceBlob, format, quality);
+    return await convertBlobWithDocumentCanvas(sourceBlob, format, quality, fragment);
   }
 
   const imageBitmap = await createImageBitmap(sourceBlob);
@@ -300,13 +313,13 @@ async function convertBlob(sourceBlob, format, quality) {
   }
 }
 
-async function convertBlobWithDocumentCanvas(sourceBlob, format, quality) {
+async function convertBlobWithDocumentCanvas(sourceBlob, format, quality, fragment = '') {
   const objectUrl = URL.createObjectURL(sourceBlob);
   let image;
   let canvas;
 
   try {
-    image = await loadImageElement(objectUrl);
+    image = await loadImageElement(objectUrl + fragment);
     const width = image.naturalWidth;
     const height = image.naturalHeight;
     validateImageSize(width, height);
@@ -413,10 +426,18 @@ async function convertFromPageContext({ format, frameId, quality, srcUrl, source
         return image;
       };
       try {
+        // A lazy or broken duplicate can precede the drawable image, even
+        // when the originally displayed blob URL has already been revoked.
+        let pendingImage, brokenImage;
         const findMatchingImage = (root) => {
           for (const image of root.querySelectorAll('img')) {
-            if ((image.currentSrc || image.src) === fallbackSrcUrl) {
+            if ((image.currentSrc || image.src) !== fallbackSrcUrl) continue;
+            if (!image.complete) {
+              pendingImage ??= image;
+            } else if (image.naturalWidth && image.naturalHeight) {
               return image;
+            } else {
+              brokenImage ??= image;
             }
           }
 
@@ -445,7 +466,7 @@ async function convertFromPageContext({ format, frameId, quality, srcUrl, source
             // remains drawable in the tab. Keep the visible-image fallback.
           }
         }
-        match ||= findMatchingImage(document);
+        match ||= findMatchingImage(document) || pendingImage || brokenImage;
         if (!match) {
           match = createImage();
           if (/^https?:/.test(fallbackSrcUrl)) {

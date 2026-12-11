@@ -530,3 +530,67 @@ test('an older failure timer cannot clear a newer failure badge', async () => {
   timers[1]();
   assert.deepEqual(texts, ['!', '!', '']);
 });
+
+test('only image menu commands on supported pages read settings or start a save', async () => {
+  const { api, context, events, downloads, injections } = loadWorker();
+  const menus = [];
+  const reads = [];
+  api.contextMenus.removeAll = async () => {};
+  api.contextMenus.create = (item) => menus.push(item);
+  api.storage.sync.get = async (defaults) => { reads.push(defaults); return defaults; };
+  await context.createContextMenus();
+  assert.deepEqual(menus.map(({ id }) => id), [
+    'save-image-as-root', 'save-image-as:png', 'save-image-as:jpg', 'save-image-as:webp'
+  ]);
+  for (const item of menus) assert.deepEqual([...item.contexts], ['image']);
+  const click = { ...request, menuItemId: menus[1].id };
+  for (const extra of [{ menuItemId: menus[0].id }, { menuItemId: 'save-image-as:other' },
+    { pageUrl: 'about:blank' }, { srcUrl: '' }]) {
+    events.clicked({ ...click, ...extra }, request.tab);
+  }
+  await new Promise(setImmediate);
+  assert.equal(reads.length, 0);
+  assert.equal(injections.length, 0);
+  assert.equal(downloads.length, 0);
+  events.clicked(click, request.tab);
+  await new Promise(setImmediate);
+  assert.equal(reads.length, 1);
+  assert.equal(downloads.length, 1);
+  assert.equal(downloads[0].filename, 'photo.png');
+});
+
+test('SVG view fragments survive a single cross-origin fetch without leaking into the filename', async () => {
+  const { context, injections, downloads } = loadWorker();
+  const fetched = [];
+  context.URL.createObjectURL = undefined;
+  context.fetch = async (url) => {
+    fetched.push(url);
+    return new Response('<svg/>', { headers: { 'content-type': 'image/svg+xml; charset=utf-8' } });
+  };
+  context.blobToDataUrl = async () => 'data:image/svg+xml;base64,PHN2Zy8+';
+  const srcUrl = 'https://images.example/icons.svg?theme=dark#blue%20star';
+  await context.handleImageSave({ ...request, srcUrl });
+  assert.deepEqual(fetched, [srcUrl]);
+  assert.equal(injections[0].args[0].sourceDataUrl, 'data:image/svg+xml;base64,PHN2Zy8+#blue%20star');
+  assert.equal(downloads[0].filename, 'icons.png');
+});
+
+test('a serialization failure never sends a successfully converted image back into the page', async () => {
+  const { context, injections, downloads } = loadWorker();
+  context.createDownloadUrl = async () => { throw new Error('serialization failed'); };
+  await assert.rejects(context.handleImageSave(request), /serialization failed/);
+  assert.equal(injections.length, 0);
+  assert.equal(downloads.length, 0);
+});
+
+test('a loading duplicate does not delay a drawable match inside a shadow root', async () => {
+  const worker = loadWorker();
+  const pending = { src: pageRequest.srcUrl, complete: false, naturalWidth: 16, naturalHeight: 8,
+    decode() { assert.fail('Must prefer the loaded image'); } };
+  const selected = { src: pageRequest.srcUrl, complete: true, naturalWidth: 32, naturalHeight: 24 };
+  const drawn = mockPage(worker, []);
+  const shadowRoot = { querySelectorAll: (selector) => selector === 'img' ? [selected] : [] };
+  worker.context.document.querySelectorAll = (selector) => selector === 'img' ? [pending] : [{ shadowRoot }];
+  await worker.context.convertFromPageContext(pageRequest);
+  assert.equal(drawn[0].naturalWidth, 32);
+});

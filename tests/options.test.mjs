@@ -93,6 +93,7 @@ test('failed initialization keeps controls disabled instead of overwriting unsee
   await tick();
   await context.saveSettings();
   assert.equal(elements.get('settings-fields').disabled, true);
+  assert.equal(elements.get('settings-form').attrs['aria-busy'], 'false');
   assert.match(elements.get('status').textContent, /Unable to load settings.*Reload/);
   assert.equal(timers.length, 0);
 });
